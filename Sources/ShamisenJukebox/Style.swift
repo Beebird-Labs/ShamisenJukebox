@@ -32,13 +32,13 @@ struct Style: Codable, Identifiable, Equatable {
 
     /// The four styles the jukebox shipped with.
     static let defaults: [Style] = [
-        Style(id: "tsugaru", title: "Traditional", large: "津軽", blurb: "Tsugaru and Minyo",
+        Style(id: "tsugaru", title: "Traditional", large: "津軽", blurb: "Tsugaru and minyo",
               playlist: "Tsugaru", accentIndex: 0),
-        Style(id: "minyo", title: "Fusion", large: "民謡", blurb: "Shamisen with a twist",
+        Style(id: "minyo", title: "Fusion", large: "融合", blurb: "Shamisen with a twist",
               playlist: "Minyo", accentIndex: 1),
-        Style(id: "modern", title: "Modern", large: "モダン", blurb: "Anything from rock to beat box",
+        Style(id: "modern", title: "Modern", large: "現代", blurb: "Anything from rock to beat box",
               playlist: "Modern", accentIndex: 2),
-        Style(id: "recommended", title: "Favorites", large: "おすすめ", blurb: "My personal favorites",
+        Style(id: "recommended", title: "Recommended", large: "おすすめ", blurb: "A few of my personal favorites",
               playlist: "おすすめ", accentIndex: 3),
     ]
 }
