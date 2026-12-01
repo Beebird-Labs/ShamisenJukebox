@@ -16,7 +16,7 @@ final class MusicController: ObservableObject {
     @Published private(set) var track: TrackInfo?
     @Published private(set) var artwork: NSImage?
     @Published private(set) var isPlaying = false
-    @Published private(set) var activeGenre: Genre?
+    @Published private(set) var activeStyle: Style?
     @Published var pickerVisible = true
     @Published var errorMessage: String?
 
@@ -39,10 +39,9 @@ final class MusicController: ObservableObject {
         withAnimation(.spring(duration: 0.4)) { pickerVisible.toggle() }
     }
 
-    func play(_ genre: Genre) async {
-        let playlist = UserDefaults.standard.string(forKey: genre.playlistKey)?
-            .trimmingCharacters(in: .whitespaces)
-        let name = (playlist?.isEmpty == false ? playlist! : genre.defaultPlaylist)
+    func play(_ style: Style) async {
+        let playlist = style.playlist.trimmingCharacters(in: .whitespaces)
+        let name = playlist.isEmpty ? style.title : playlist
 
         let source = """
         tell application "Music"
@@ -54,7 +53,7 @@ final class MusicController: ObservableObject {
         """
         do {
             _ = try await runner.run(source)
-            activeGenre = genre
+            activeStyle = style
             // Choosing a style hides the cards; the button in the corner brings them back.
             withAnimation(.easeInOut(duration: 0.8)) { pickerVisible = false }
             errorMessage = nil

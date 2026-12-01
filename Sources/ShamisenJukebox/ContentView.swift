@@ -5,6 +5,7 @@ struct ContentView: View {
     @ObservedObject var slideshow: PhotoSlideshow
     @AppStorage(SettingsKey.photoAlbum) private var albumName = "Shamisen"
     @AppStorage(SettingsKey.slideInterval) private var slideInterval = 10.0
+    @AppStorage(StyleStore.key) private var stylesData = Data()
 
     var body: some View {
         ZStack {
@@ -19,8 +20,8 @@ struct ContentView: View {
                 Color.black.opacity(0.35)
                     .ignoresSafeArea()
                     .transition(.opacity)
-                GenrePicker(active: music.activeGenre) { genre in
-                    Task { await music.play(genre) }
+                GenrePicker(styles: StyleStore.decode(stylesData), active: music.activeStyle) { style in
+                    Task { await music.play(style) }
                 }
                 .transition(.scale(scale: 0.92).combined(with: .opacity))
             }
@@ -33,7 +34,7 @@ struct ContentView: View {
                 Spacer()
                 HStack(alignment: .bottom) {
                     NowPlayingView(track: music.track, artwork: music.artwork,
-                                   isPlaying: music.isPlaying, genre: music.activeGenre)
+                                   isPlaying: music.isPlaying, style: music.activeStyle)
                     Spacer(minLength: 24)
                     PickerButton(isOpen: music.pickerVisible) { music.togglePicker() }
                 }
@@ -80,62 +81,65 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Genre picker
+// MARK: - Style picker
 
 private struct GenrePicker: View {
-    let active: Genre?
-    let onSelect: (Genre) -> Void
+    let styles: [Style]
+    let active: Style?
+    let onSelect: (Style) -> Void
 
-    private static let styles: [Genre] = [.tsugaru, .minyo, .modern, .recommended]
+    private static let spacing: CGFloat = 28
+    private static let maxSide: CGFloat = 280
+    private static let minSide: CGFloat = maxSide / 2   // cards never go below half size
+    private static let margin: CGFloat = 32             // horizontal inset on each side
 
     var body: some View {
         GeometryReader { geo in
-            let spacing: CGFloat = 28
-            let side = min(280, (geo.size.width - 64 - spacing * 2) / 3)
-            VStack(spacing: spacing) {
-                HStack(spacing: spacing) {
-                    ForEach(Self.styles) { genre in
-                        GenreCard(genre: genre, isActive: genre == active, side: side) { onSelect(genre) }
+            let columns = Self.columns(count: styles.count, width: geo.size.width - Self.margin * 2)
+            ScrollView {
+                VStack(spacing: Self.spacing) {
+                    ForEach(rows(columns: columns), id: \.first?.id) { row in
+                        HStack(spacing: Self.spacing) {
+                            ForEach(row) { style in
+                                GenreCard(style: style, isActive: style.id == active?.id,
+                                          side: columns.side) { onSelect(style) }
+                            }
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                .padding(.horizontal, Self.margin)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .scrollIndicators(.hidden)
         }
     }
-}
 
-private struct RecommendedBar: View {
-    let genre: Genre
-    let isActive: Bool
-    let width: CGFloat
-    let height: CGFloat
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Text(genre.title)
-                .font(.system(size: height * 0.42, weight: .bold, design: .serif))
-                .foregroundStyle(genre.accent)
-                .frame(width: width, height: height)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(isActive ? genre.accent : .white.opacity(hovering ? 0.35 : 0.12),
-                                      lineWidth: isActive ? 3 : 1)
-                )
-                .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
-                .scaleEffect(hovering ? 1.02 : 1)
-                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    /// Cards go in as few rows as possible. Each one shrinks from full size toward half size
+    /// to make room, and wraps to a new row only when shrinking further would go below half.
+    private static func columns(count: Int, width: CGFloat) -> (count: Int, side: CGFloat) {
+        guard count > 0 else { return (1, maxSide) }
+        let available = max(0, width)
+        func side(_ columns: Int) -> CGFloat {
+            min(maxSide, (available - CGFloat(columns - 1) * spacing) / CGFloat(columns))
         }
-        .buttonStyle(.plain)
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
-        .accessibilityLabel(genre.title)
+        for rows in 1...count {
+            let columns = Int((Double(count) / Double(rows)).rounded(.up))
+            if side(columns) >= minSide {
+                return (columns, side(columns))
+            }
+        }
+        return (1, side(1))
+    }
+
+    private func rows(columns: (count: Int, side: CGFloat)) -> [[Style]] {
+        stride(from: 0, to: styles.count, by: columns.count).map { start in
+            Array(styles[start..<min(start + columns.count, styles.count)])
+        }
     }
 }
 
 private struct GenreCard: View {
-    let genre: Genre
+    let style: Style
     let isActive: Bool
     let side: CGFloat
     let action: () -> Void
@@ -144,13 +148,19 @@ private struct GenreCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(genre.japanese)
+                Text(style.largeText)
                     .font(.system(size: side * 0.2, weight: .bold, design: .serif))
-                    .foregroundStyle(genre.accent)
+                    .foregroundStyle(style.accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 Spacer(minLength: 0)
-                Text(genre.title)
-                    .font(.system(size: side * 0.11, weight: .semibold, design: .serif))
-                Text(genre.blurb)
+                if style.largeText != style.title {
+                    Text(style.title)
+                        .font(.system(size: side * 0.11, weight: .semibold, design: .serif))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                Text(style.blurb)
                     .font(.system(size: max(12, side * 0.055)))
                     .foregroundStyle(.white.opacity(0.75))
                     .fixedSize(horizontal: false, vertical: true)
@@ -160,13 +170,13 @@ private struct GenreCard: View {
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(isActive ? genre.accent : .white.opacity(hovering ? 0.35 : 0.12),
+                    .strokeBorder(isActive ? style.accent : .white.opacity(hovering ? 0.35 : 0.12),
                                   lineWidth: isActive ? 3 : 1)
             )
             .overlay(alignment: .topTrailing) {
                 if isActive {
                     Image(systemName: "speaker.wave.2.fill")
-                        .foregroundStyle(genre.accent)
+                        .foregroundStyle(style.accent)
                         .padding(side * 0.09)
                 }
             }
@@ -176,7 +186,7 @@ private struct GenreCard: View {
         }
         .buttonStyle(.plain)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
-        .accessibilityLabel("\(genre.title): \(genre.blurb)")
+        .accessibilityLabel("\(style.title): \(style.blurb)")
     }
 }
 
@@ -204,7 +214,7 @@ private struct NowPlayingView: View {
     let track: TrackInfo?
     let artwork: NSImage?
     let isPlaying: Bool
-    let genre: Genre?
+    let style: Style?
 
     var body: some View {
         if let track {
@@ -225,11 +235,12 @@ private struct NowPlayingView: View {
                 .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    if let genre {
-                        Text(genre.title == genre.japanese ? genre.title : "\(genre.japanese)  \(genre.title.uppercased())")
+                    if let style {
+                        Text(style.largeText == style.title ? style.title
+                             : "\(style.largeText)  \(style.title.uppercased())")
                             .font(.caption.weight(.bold))
                             .tracking(1.5)
-                            .foregroundStyle(genre.accent)
+                            .foregroundStyle(style.accent)
                     }
                     Text(track.title)
                         .font(.title2.weight(.semibold))
