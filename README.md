@@ -1,7 +1,8 @@
 # Shamisen Jukebox
 
-A full-window macOS jukebox for shamisen music. It plays your Apple Music playlists
-through the Music app while showing a slideshow from a Photos album.
+a full-window macOS jukebox with built-in slideshow. It plays your Apple Music playlists through the Music app while showing a slideshow from a Photos album.
+
+This is just a fun little app that I threw together for a bazaar. Somewhat shamisen-themed, but could be adapted for anything, really. It's pretty simple, but worked for what I needed. 
 
 ## Setup
 1. In Music, create four playlists named **Tsugaru**, **Minyo**, **Modern**, **おすすめ**
