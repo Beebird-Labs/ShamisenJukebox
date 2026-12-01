@@ -2,24 +2,37 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var slideshow: PhotoSlideshow
-    @AppStorage(Genre.tsugaru.playlistKey) private var tsugaru = Genre.tsugaru.defaultPlaylist
-    @AppStorage(Genre.minyo.playlistKey) private var minyo = Genre.minyo.defaultPlaylist
-    @AppStorage(Genre.modern.playlistKey) private var modern = Genre.modern.defaultPlaylist
-    @AppStorage(Genre.recommended.playlistKey) private var recommended = Genre.recommended.defaultPlaylist
+    @AppStorage(StyleStore.key) private var stylesData = Data()
     @AppStorage(SettingsKey.photoAlbum) private var albumName = "Shamisen"
     @AppStorage(SettingsKey.slideInterval) private var slideInterval = 10.0
+    @State private var editingID: String?
+
+    private var styles: [Style] { StyleStore.decode(stylesData) }
 
     var body: some View {
         Form {
             Section {
-                TextField(Genre.tsugaru.title, text: $tsugaru)
-                TextField(Genre.minyo.title, text: $minyo)
-                TextField(Genre.modern.title, text: $modern)
-                TextField(Genre.recommended.title, text: $recommended)
+                ForEach(styles.indices, id: \.self) { index in
+                    HStack(spacing: 12) {
+                        Button { move(index, by: -1) } label: { Image(systemName: "chevron.up") }
+                            .disabled(index == 0)
+                            .help("Move up")
+                        Button { move(index, by: 1) } label: { Image(systemName: "chevron.down") }
+                            .disabled(index == styles.count - 1)
+                            .help("Move down")
+                        Text(styles[index].title.isEmpty ? "Untitled style" : styles[index].title)
+                            .foregroundStyle(styles[index].accent)
+                        Spacer()
+                        Button("Edit") { editingID = styles[index].id }
+                    }
+                    .buttonStyle(.borderless)
+                }
+                Button("Add Style") { add() }
+                Button("Restore Defaults", role: .destructive) { save(Style.defaults) }
             } header: {
-                Text("Apple Music playlists")
+                Text("Styles")
             } footer: {
-                Text("Exact names of playlists in your Music library. Each plays on shuffle.")
+                Text("Each style is one button in the picker. Playlist names must match your Music library exactly. Each plays on shuffle.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -39,5 +52,84 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+        .sheet(isPresented: Binding(get: { editingID != nil }, set: { if !$0 { editingID = nil } })) {
+            if let index = styles.firstIndex(where: { $0.id == editingID }) {
+                styleSheet(index)
+            }
+        }
+    }
+
+    /// The pop-up editor for one style.
+    private func styleSheet(_ index: Int) -> some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    TextField("Button name", text: field(index, \.title))
+                    TextField("Large text (optional, defaults to the name)", text: field(index, \.large))
+                    TextField("Subtitle", text: field(index, \.blurb))
+                    TextField("Apple Music playlist", text: field(index, \.playlist))
+                }
+
+                if styles.count > 1 {
+                    Section {
+                        Button(role: .destructive) {
+                            editingID = nil
+                            remove(at: index)
+                        } label: {
+                            Label("Delete Style", systemImage: "trash")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.red)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+
+            HStack {
+                Spacer()
+                Button("Done") { editingID = nil }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 460, height: 420)
+    }
+
+    /// A binding to one text field of one style. Every edit is saved straight away.
+    private func field(_ index: Int, _ path: WritableKeyPath<Style, String>) -> Binding<String> {
+        Binding(
+            get: { styles[index][keyPath: path] },
+            set: { newValue in
+                var updated = styles
+                updated[index][keyPath: path] = newValue
+                save(updated)
+            }
+        )
+    }
+
+    private func add() {
+        var updated = styles
+        updated.append(Style(id: UUID().uuidString, title: "New Style", large: "", blurb: "",
+                             playlist: "", accentIndex: updated.count))
+        save(updated)
+    }
+
+    private func move(_ index: Int, by offset: Int) {
+        let target = index + offset
+        guard styles.indices.contains(index), styles.indices.contains(target) else { return }
+        var updated = styles
+        updated.swapAt(index, target)
+        save(updated)
+    }
+
+    private func remove(at index: Int) {
+        var updated = styles
+        updated.remove(at: index)
+        save(updated)
+    }
+
+    private func save(_ styles: [Style]) {
+        stylesData = StyleStore.encode(styles)
     }
 }
